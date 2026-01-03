@@ -84,3 +84,26 @@ class LibraryPrefs(DefaultEnum):
 
     IS_EXCLUDE_LIST = True
     EXTENSION_LIST = [".json", ".xmp", ".aae"]
+
+
+class BrowsingState:
+    """State information for browsing/searching the library."""
+    
+    def __init__(self, query: str = "", page_index: int = 0, show_hidden_entries: bool = False, 
+                 sorting_mode: str = "date_added", ascending: bool = True, random_seed: int = 42):
+        self.query = query
+        self.page_index = page_index
+        self.show_hidden_entries = show_hidden_entries
+        self.sorting_mode = sorting_mode
+        self.ascending = ascending
+        self.random_seed = random_seed
+
+
+class SortingModeEnum(str, enum.Enum):
+    """Enum for sorting modes."""
+    
+    DATE_ADDED = "date_added"
+    FILENAME = "filename"
+    DATE_MODIFIED = "date_modified"
+    SIZE = "size"
+    RELEVANCE = "relevance"

@@ -1,188 +1,289 @@
-# Copyright (C) 2025
+# Copyright (C) 2024 Travis Abendshien (CyanVoxel).
 # Licensed under the GPL-3.0 License.
 # Created for TagStudio: https://github.com/CyanVoxel/TagStudio
 
+"""Comprehensive test fixtures for TagStudio REST API."""
 
-import sys
-from collections.abc import Callable, Generator
+import asyncio
+import tempfile
+import shutil
 from pathlib import Path
-from tempfile import TemporaryDirectory
-from unittest.mock import Mock, patch
+from typing import AsyncGenerator, Generator
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
-from PySide6.QtWidgets import QScrollArea
+import httpx
+from fastapi.testclient import TestClient
 
-CWD = Path(__file__).parent
-# this needs to be above `src` imports
-sys.path.insert(0, str(CWD.parent))
-
-from tagstudio.core.constants import THUMB_CACHE_NAME, TS_FOLDER_NAME
+from tagstudio.api.main import app
 from tagstudio.core.library.alchemy.library import Library
-from tagstudio.core.library.alchemy.models import Entry, Tag
-from tagstudio.core.utils.types import unwrap
-from tagstudio.qt.thumb_grid_layout import ThumbGridLayout
-from tagstudio.qt.ts_qt import QtDriver
 
 
 @pytest.fixture
-def cwd():
-    return CWD
+def test_library_dir() -> Generator[Path, None, None]:
+    """Create a temporary directory for testing libraries."""
+    temp_dir = Path(tempfile.mkdtemp(prefix="tagstudio_test_"))
+    yield temp_dir
+    # Cleanup
+    if temp_dir.exists():
+        shutil.rmtree(temp_dir, ignore_errors=True)
 
 
 @pytest.fixture
-def file_mediatypes_library():
-    lib = Library()
+def test_client() -> Generator[TestClient, None, None]:
+    """Create a test client for the FastAPI app."""
+    with TestClient(app) as client:
+        yield client
 
-    status = lib.open_library(Path(""), ":memory:")
-    assert status.success
-    folder = unwrap(lib.folder)
 
-    entry1 = Entry(
-        folder=folder,
-        path=Path("foo.png"),
-        fields=lib.default_fields,
-    )
+@pytest.fixture
+async def async_test_client() -> AsyncGenerator[httpx.AsyncClient, None]:
+    """Create an async test client for HTTP requests."""
+    async with httpx.AsyncClient(base_url="http://test", transport=httpx.AsyncMockTransport()) as client:
+        yield client
 
-    entry2 = Entry(
-        folder=folder,
-        path=Path("bar.png"),
-        fields=lib.default_fields,
-    )
 
-    entry3 = Entry(
-        folder=folder,
-        path=Path("baz.apng"),
-        fields=lib.default_fields,
-    )
+@pytest.fixture
+def mock_library() -> MagicMock:
+    """Create a mock library instance."""
+    mock_lib = MagicMock(spec=Library)
+    mock_lib.engine = MagicMock()
+    mock_lib.library_dir = Path("/test/library")
+    mock_lib.folder = MagicMock()
+    mock_lib.folder.id = 1
+    return mock_lib
 
-    assert lib.add_entries([entry1, entry2, entry3])
-    assert len(lib.tags) == 3
 
-    return lib
+@pytest.fixture
+def sample_entry_data() -> dict:
+    """Sample entry data for testing."""
+    return {
+        "path": "/test/images/photo1.jpg",
+        "filename": "photo1.jpg",
+        "fields": [
+            {"field_id": "TITLE", "value": "Test Photo"},
+            {"field_id": "DESCRIPTION", "value": "A test photo"}
+        ],
+        "tag_ids": [1, 2, 3]
+    }
+
+
+@pytest.fixture
+def sample_tag_data() -> dict:
+    """Sample tag data for testing."""
+    return {
+        "name": "Test Tag",
+        "shorthand": "tt",
+        "color_namespace": "test",
+        "color_slug": "blue",
+        "is_hidden": False,
+        "parent_ids": [],
+        "alias_names": ["test", "testing"],
+        "alias_ids": []
+    }
+
+
+@pytest.fixture
+def sample_search_request() -> dict:
+    """Sample search request data."""
+    return {
+        "query": "",
+        "page": 0,
+        "page_size": 50,
+        "sort_by": "date_added",
+        "sort_order": "asc",
+        "show_hidden_entries": False
+    }
+
+
+@pytest.fixture
+def sample_namespace_data() -> dict:
+    """Sample namespace data for testing."""
+    return {
+        "namespace": "test_namespace",
+        "name": "Test Namespace"
+    }
+
+
+@pytest.fixture
+def sample_color_group_data() -> dict:
+    """Sample color group data for testing."""
+    return {
+        "namespace": "test",
+        "slug": "test_color",
+        "name": "Test Color",
+        "primary": "#FF0000",
+        "secondary": "#00FF00",
+        "color_border": False
+    }
+
+
+@pytest.fixture
+def mock_entry() -> MagicMock:
+    """Create a mock entry object."""
+    mock_entry = MagicMock()
+    mock_entry.id = 1
+    mock_entry.path = Path("/test/photo.jpg")
+    mock_entry.filename = "photo.jpg"
+    mock_entry.date_added = MagicMock()
+    mock_entry.date_added.isoformat.return_value = "2024-01-01T12:00:00"
+    mock_entry.fields = []
+    mock_entry.tags = []
+    return mock_entry
+
+
+@pytest.fixture
+def mock_tag() -> MagicMock:
+    """Create a mock tag object."""
+    mock_tag = MagicMock()
+    mock_tag.id = 1
+    mock_tag.name = "Test Tag"
+    mock_tag.shorthand = "tt"
+    mock_tag.color_namespace = "test"
+    mock_tag.color_slug = "blue"
+    mock_tag.disambiguation_id = None
+    mock_tag.is_hidden = False
+    mock_tag.aliases = []
+    mock_tag.parent_tags = []
+    mock_tag.color = MagicMock()
+    return mock_tag
+
+
+@pytest.fixture
+def mock_namespace() -> MagicMock:
+    """Create a mock namespace object."""
+    mock_namespace = MagicMock()
+    mock_namespace.id = 1
+    mock_namespace.namespace = "test_namespace"
+    mock_namespace.name = "Test Namespace"
+    return mock_namespace
+
+
+@pytest.fixture
+def mock_color_group() -> MagicMock:
+    """Create a mock color group object."""
+    mock_color = MagicMock()
+    mock_color.id = 1
+    mock_color.namespace = "test"
+    mock_color.slug = "test_color"
+    mock_color.name = "Test Color"
+    mock_color.primary = "#FF0000"
+    mock_color.secondary = "#00FF00"
+    mock_color.color_border = False
+    return mock_color
+
+
+@pytest.fixture
+def api_base_url() -> str:
+    """Base URL for API testing."""
+    return "http://testserver/api/v1"
+
+
+class APITestHelper:
+    """Helper class for API testing."""
+    
+    def __init__(self, client: TestClient):
+        self.client = client
+    
+    def health_check(self):
+        """Test health check endpoint."""
+        response = self.client.get("/health")
+        assert response.status_code == 200
+        data = response.json()
+        assert "status" in data
+        assert "library_open" in data
+        return data
+    
+    def open_library(self, library_dir: Path):
+        """Open a library."""
+        response = self.client.post(
+            "/api/v1/libraries/open",
+            json={"library_dir": str(library_dir)}
+        )
+        assert response.status_code == 200
+        return response.json()
+    
+    def create_library(self, library_dir: Path):
+        """Create a new library."""
+        response = self.client.post(
+            "/api/v1/libraries/create",
+            json={"library_dir": str(library_dir)}
+        )
+        assert response.status_code == 200
+        return response.json()
+    
+    def get_library_status(self):
+        """Get library status."""
+        response = self.client.get("/api/v1/libraries/status")
+        assert response.status_code == 200
+        return response.json()
+    
+    def list_tags(self, **params):
+        """List tags."""
+        response = self.client.get("/api/v1/tags", params=params)
+        assert response.status_code == 200
+        return response.json()
+    
+    def create_tag(self, tag_data: dict):
+        """Create a tag."""
+        response = self.client.post("/api/v1/tags", json=tag_data)
+        assert response.status_code == 200
+        return response.json()
+    
+    def list_entries(self, **params):
+        """List entries."""
+        response = self.client.get("/api/v1/entries", params=params)
+        assert response.status_code == 200
+        return response.json()
+    
+    def create_entry(self, entry_data: dict):
+        """Create an entry."""
+        response = self.client.post("/api/v1/entries", json=entry_data)
+        assert response.status_code == 200
+        return response.json()
+    
+    def search_entries(self, search_data: dict):
+        """Search entries."""
+        response = self.client.post("/api/v1/search/entries", json=search_data)
+        assert response.status_code == 200
+        return response.json()
+    
+    def search_tags(self, search_data: dict):
+        """Search tags."""
+        response = self.client.post("/api/v1/search/tags", json=search_data)
+        assert response.status_code == 200
+        return response.json()
+    
+    def create_namespace(self, namespace_data: dict):
+        """Create a namespace."""
+        response = self.client.post("/api/v1/namespaces", json=namespace_data)
+        assert response.status_code == 200
+        return response.json()
+    
+    def create_color_group(self, color_data: dict):
+        """Create a color group."""
+        response = self.client.post("/api/v1/colors", json=color_data)
+        assert response.status_code == 200
+        return response.json()
+
+
+@pytest.fixture
+def api_helper(test_client: TestClient) -> APITestHelper:
+    """Create an API test helper."""
+    return APITestHelper(test_client)
+
+
+# Pytest configuration
+def pytest_configure(config):
+    """Configure pytest."""
+    config.addinivalue_line("markers", "slow: marks tests as slow (deselect with '-m \"not slow\"')")
+    config.addinivalue_line("markers", "integration: marks tests as integration tests")
+    config.addinivalue_line("markers", "unit: marks tests as unit tests")
 
 
 @pytest.fixture(scope="session")
-def library_dir():
-    """Creates a shared library path for tests, that cleans up after the session."""
-    with TemporaryDirectory() as tmp_dir_name:
-        library_path = Path(tmp_dir_name)
-
-        thumbs_path = library_path / TS_FOLDER_NAME / THUMB_CACHE_NAME
-        thumbs_path.mkdir(parents=True, exist_ok=True)
-
-        yield library_path
-
-
-@pytest.fixture
-def library(request, library_dir: Path):  # pyright: ignore
-    # when no param is passed, use the default
-    library_path = library_dir
-    if hasattr(request, "param"):
-        if isinstance(request.param, TemporaryDirectory):
-            library_path = Path(request.param.name)  # pyright: ignore[reportArgumentType]
-        else:
-            library_path = Path(request.param)
-
-    lib = Library()
-    status = lib.open_library(library_path, ":memory:")
-    assert status.success
-    folder = unwrap(lib.folder)
-
-    tag = Tag(
-        name="foo",
-        color_namespace="tagstudio-standard",
-        color_slug="red",
-    )
-    assert lib.add_tag(tag)
-
-    parent_tag = Tag(
-        id=1500,
-        name="subbar",
-        color_namespace="tagstudio-standard",
-        color_slug="yellow",
-    )
-    assert lib.add_tag(parent_tag)
-
-    tag2 = Tag(
-        id=2000,
-        name="bar",
-        color_namespace="tagstudio-standard",
-        color_slug="blue",
-        parent_tags={parent_tag},
-    )
-    assert lib.add_tag(tag2)
-
-    # default item with deterministic name
-    entry = Entry(
-        id=1,
-        folder=folder,
-        path=Path("foo.txt"),
-        fields=lib.default_fields,
-    )
-    assert lib.add_tags_to_entries(entry.id, tag.id)
-
-    entry2 = Entry(
-        id=2,
-        folder=folder,
-        path=Path("one/two/bar.md"),
-        fields=lib.default_fields,
-    )
-    assert lib.add_tags_to_entries(entry2.id, tag2.id)
-
-    assert lib.add_entries([entry, entry2])
-    assert len(lib.tags) == 6
-
-    yield lib
-
-
-@pytest.fixture
-def search_library() -> Library:
-    lib = Library()
-    status = lib.open_library(Path(CWD / "fixtures" / "search_library"))
-    assert status.success
-    return lib
-
-
-@pytest.fixture
-def entry_min(library: Library):
-    yield next(library.all_entries())
-
-
-@pytest.fixture
-def entry_full(library: Library):
-    yield next(library.all_entries(with_joins=True))
-
-
-@pytest.fixture
-def qt_driver(library: Library, library_dir: Path):
-    class Args:
-        settings_file = library_dir / "settings.toml"
-        cache_file = library_dir / "tagstudio.ini"
-        open = library_dir
-        ci = True
-
-    with patch("tagstudio.qt.ts_qt.Consumer"), patch("tagstudio.qt.ts_qt.CustomRunnable"):
-        driver = QtDriver(Args())  # pyright: ignore[reportArgumentType]
-
-        driver.app = Mock()
-        driver.main_window = Mock()
-        driver.main_window.thumb_size = 128
-        driver.main_window.thumb_layout = ThumbGridLayout(driver, QScrollArea())
-        driver.main_window.menu_bar.autofill_action = Mock()
-
-        driver.copy_buffer = {"fields": [], "tags": []}
-
-        driver.lib = library
-        # TODO - downsize this method and use it
-        # driver.start()
-        driver.frame_content = [e.id for e in library.all_entries()]
-        yield driver
-
-
-@pytest.fixture
-def generate_tag() -> Generator[Callable[..., Tag]]:
-    def inner(name: str, **kwargs) -> Tag:  # pyright: ignore
-        params = dict(name=name, color_namespace="tagstudio-standard", color_slug="red") | kwargs
-        return Tag(**params)  # pyright: ignore[reportArgumentType]
-
-    yield inner
+def event_loop():
+    """Create an instance of the default event loop for the test session."""
+    loop = asyncio.get_event_loop_policy().new_event_loop()
+    yield loop
+    loop.close()
